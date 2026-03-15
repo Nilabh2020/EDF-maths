@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FORGE EDF — Engine Calculator</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#060910;
+  --card:rgba(6,12,26,0.96);
+  --border:rgba(0,212,255,0.13);
+  --acc:#00d4ff;
+  --acc-dim:rgba(0,212,255,0.07);
+  --warn:#f97316;
+  --danger:#ef4444;
+  --tx:#dde8ff;
+  --muted:#4a5a72;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'Space Grotesk',sans-serif;
+}
+html,body{height:100%;background:var(--bg)}
+body{
+  min-height:100%;
+  font-family:var(--sans);
+  color:var(--tx);
+  background:var(--bg);
+  background-image:
+    linear-gradient(rgba(0,212,255,.024) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,212,255,.024) 1px,transparent 1px);
+  background-size:52px 52px;
+  display:flex;flex-direction:column;
+}
+
+/* ── HEADER ── */
+header{
+  flex-shrink:0;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 28px;height:56px;
+  background:rgba(3,6,14,.98);
+  border-bottom:1px solid var(--border);
+  position:sticky;top:0;z-index:99;
+}
+.hd-l{display:flex;align-items:center;gap:14px}
+.logo{width:32px;height:32px;flex-shrink:0}
+.hd-title{font-size:1.05rem;font-weight:700;letter-spacing:.16em;color:var(--acc);
+  text-shadow:0 0 22px rgba(0,212,255,.5)}
+.hd-sub{font-size:.64rem;color:var(--muted);letter-spacing:.06em;font-family:var(--mono);margin-top:2px}
+.pill{
+  display:flex;align-items:center;gap:9px;
+  padding:6px 18px;border:1px solid var(--border);border-radius:20px;
+  font-size:.72rem;font-family:var(--mono);letter-spacing:.1em;
+  background:var(--acc-dim);
+}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);transition:all .3s}
+.dot.run{background:var(--acc);box-shadow:0 0 9px var(--acc);animation:blink 1.2s infinite}
+.dot.hi{background:var(--warn);box-shadow:0 0 9px var(--warn);animation:blink .6s infinite}
+.dot.red{background:var(--danger);box-shadow:0 0 9px var(--danger);animation:blink .3s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ── CONTROLS ROW (throttle + metrics, sits above canvas) ── */
+.controls{
+  flex-shrink:0;
+  display:grid;
+  grid-template-columns:140px 1fr;
+  border-bottom:1px solid var(--border);
+  min-height:220px;
+}
+.col-t{
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:14px;padding:20px 12px;
+  background:rgba(0,212,255,.015);
+}
+.t-lbl{font-size:.6rem;letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
+.t-num{font-family:var(--mono);font-size:2.6rem;font-weight:700;
+  color:var(--acc);text-shadow:0 0 22px rgba(0,212,255,.55);line-height:1}
+.t-num sup{font-size:1rem;font-weight:400}
+.t-wrap{position:relative;width:38px;height:130px}
+.t-track{
+  position:absolute;inset:0;
+  background:rgba(255,255,255,.05);
+  border:1px solid var(--border);border-radius:20px;overflow:hidden;
+}
+.t-fill{
+  position:absolute;bottom:0;left:0;right:0;height:0%;
+  background:linear-gradient(to top,#00d4ff,rgba(0,180,220,.2));
+  border-radius:20px;box-shadow:0 0 12px rgba(0,212,255,.35);transition:height .04s;
+}
+.t-warn-zone{position:absolute;bottom:0;left:0;right:0;height:3%;
+  background:rgba(239,68,68,.1);border-radius:20px 20px 0 0;pointer-events:none}
+.t-input{
+  position:absolute;
+  width:130px;height:38px;
+  transform:rotate(-90deg) translateX(-46px) translateY(-46px);
+  transform-origin:0 0;
+  opacity:0;cursor:pointer;z-index:10;
+}
+.t-marks{position:absolute;right:-28px;top:0;height:100%;
+  display:flex;flex-direction:column;justify-content:space-between}
+.t-mk{font-size:.52rem;color:var(--muted);font-family:var(--mono)}
+.t-hint{font-size:.6rem;color:var(--warn);text-align:center;line-height:1.7}
+.t-hint small{display:block;color:var(--muted);font-size:.55rem}
+
+/* metrics panel — horizontal grid inside controls */
+.col-m{
+  padding:16px 20px;
+  display:grid;
+  grid-template-columns:repeat(4,1fr) 1.2fr 1.2fr;
+  gap:10px;
+  align-content:start;
+}
+.mc{
+  padding:14px 12px;border:1px solid var(--border);
+  border-radius:10px;background:var(--card);transition:border-color .25s;
+}
+.mc.warn{border-color:rgba(249,115,22,.45)}
+.mc.dngr{border-color:rgba(239,68,68,.55)}
+.mc-val{font-family:var(--mono);font-size:1.4rem;font-weight:700;color:var(--tx);line-height:1}
+.mc-val.a{color:var(--acc)}.mc-val.w{color:var(--warn)}.mc-val.r{color:var(--danger)}
+.mc-lbl{font-size:.58rem;letter-spacing:.12em;color:var(--muted);margin-top:5px;text-transform:uppercase}
+.mc-sub{font-size:.62rem;color:var(--muted);font-family:var(--mono);margin-top:3px}
+.mc-big{grid-column:span 1}
+.rpm-box{
+  grid-column:span 2;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--card);
+}
+.rpm-val{font-family:var(--mono);font-size:2.6rem;font-weight:700;
+  color:var(--acc);text-shadow:0 0 18px rgba(0,212,255,.5);letter-spacing:.03em}
+.rpm-lbl{font-size:.6rem;letter-spacing:.2em;color:var(--muted);margin-top:4px}
+
+/* ── CANVAS SECTION ── */
+.canvas-section{
+  flex-shrink:0;
+  border-bottom:1px solid var(--border);
+  background:rgba(0,212,255,.01);
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:18px 28px;
+}
+.canvas-outer-flex{
+  display:flex;
+  align-items:flex-start;
+  gap:22px;
+}
+.canvas-wrap{
+  display:inline-block;
+  flex-shrink:0;
+  text-align:center;
+}
+
+/* ── SPEED PANEL ── */
+.spd-panel{
+  flex:1;min-width:180px;max-width:260px;
+  display:flex;flex-direction:column;gap:4px;
+  padding-top:32px; /* align with canvas body */
+}
+.spd-title{
+  font-size:.58rem;letter-spacing:.2em;color:var(--muted);
+  text-transform:uppercase;font-family:var(--mono);
+  padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:4px;
+}
+.spd-node{
+  border:1px solid var(--border);border-radius:9px;
+  background:var(--card);padding:11px 14px;transition:border-color .3s;
+}
+.spd-node.lit{border-color:rgba(0,212,255,.38)}
+.spd-lbl{font-size:.54rem;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;font-family:var(--mono)}
+.spd-row{display:flex;align-items:baseline;gap:6px;margin-top:3px}
+.spd-big{font-family:var(--mono);font-size:1.7rem;font-weight:700;color:var(--acc);line-height:1}
+.spd-unit{font-size:.78rem;color:var(--muted);font-family:var(--mono)}
+.spd-kmh{font-size:.65rem;color:var(--muted);font-family:var(--mono);margin-top:1px}
+.spd-bar-wrap{height:3px;background:rgba(0,212,255,.08);border-radius:2px;margin-top:7px;overflow:hidden}
+.spd-bar{height:100%;background:linear-gradient(90deg,#00d4ff,#80f0ff);border-radius:2px;transition:width .12s}
+.spd-conn{display:flex;align-items:center;padding:2px 14px;opacity:.45}
+.spd-conn-line{flex:1;height:1px;background:var(--border)}
+.spd-conn-arr{font-size:.62rem;color:var(--acc);font-family:var(--mono);padding:0 4px}
+.spd-ratio{
+  margin-top:6px;padding:10px 14px;
+  border:1px solid var(--border);border-radius:9px;
+  background:rgba(0,212,255,.025);text-align:center;
+}
+.spd-ratio-val{font-family:var(--mono);font-size:1.4rem;font-weight:700;color:#b8eeff}
+.spd-ratio-lbl{font-size:.54rem;color:var(--muted);letter-spacing:.13em;text-transform:uppercase;font-family:var(--mono);margin-top:2px}
+.scale-badge{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:.62rem;font-family:var(--mono);color:var(--muted);
+  margin-bottom:8px;
+}
+.scale-badge b{color:var(--acc)}
+#edfCanvas{
+  display:block;
+  border-radius:10px;
+  border:1px solid rgba(0,212,255,.12);
+  background:#040710;
+  cursor:crosshair;
+  /* width/height set by JS at 1:1 CSS-px scale */
+}
+.c-strip{
+  display:flex;justify-content:space-around;
+  padding:10px 0 0;
+  /* width set by JS to match canvas */
+}
+.c-node{text-align:center;flex:1}
+.c-node-lbl{font-size:.6rem;letter-spacing:.13em;color:var(--muted);text-transform:uppercase}
+.c-node-val{font-family:var(--mono);font-size:.92rem;color:var(--acc);margin-top:3px;font-weight:700}
+.c-node-kmh{font-size:.64rem;color:var(--muted);font-family:var(--mono);margin-top:1px}
+
+/* ── METRIC ROWS ── */
+.metric-rows{border-bottom:1px solid var(--border);flex-shrink:0}
+.mrow{display:grid;border-bottom:1px solid var(--border)}
+.mrow:last-child{border-bottom:none}
+.mrow-4{grid-template-columns:repeat(4,1fr)}
+.mcard{padding:16px 22px;border-right:1px solid var(--border)}
+.mcard:last-child{border-right:none}
+.mv-big{font-family:var(--mono);font-size:1.55rem;font-weight:700;color:var(--acc);line-height:1}
+.mv-sub{font-family:var(--mono);font-size:.76rem;color:var(--muted);margin-top:4px}
+.mv-lbl{font-size:.58rem;letter-spacing:.14em;color:var(--muted);margin-top:8px;text-transform:uppercase}
+.mv-big.dual{color:#b8eeff}
+
+/* ── SPECS ── */
+.specs{
+  padding:10px 24px;
+  display:flex;align-items:center;gap:30px;
+  background:rgba(0,212,255,.015);
+  overflow-x:auto;white-space:nowrap;flex-shrink:0;
+}
+.specs::-webkit-scrollbar{height:2px}
+.specs::-webkit-scrollbar-thumb{background:var(--border)}
+.sp{font-size:.63rem;color:var(--muted);font-family:var(--mono)}
+.sp b{color:var(--acc)}
+
+.kbhint{
+  position:fixed;bottom:10px;right:14px;z-index:200;
+  font-size:.58rem;color:var(--muted);font-family:var(--mono);
+  background:rgba(4,8,18,.95);border:1px solid var(--border);
+  border-radius:7px;padding:7px 11px;line-height:1.9;pointer-events:none;
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="hd-l">
+    <svg class="logo" viewBox="0 0 32 32" fill="none">
+      <path d="M16 2L29 9v14L16 30 3 23V9L16 2Z" stroke="#00d4ff" stroke-width="1.5" fill="rgba(0,212,255,.06)"/>
+      <path d="M16 7l-5.5 10H16l-3 8L24 13h-7l3.5-6H16Z" fill="#00d4ff" opacity=".9"/>
+    </svg>
+    <div>
+      <div class="hd-title">FORGE EDF CALCULATOR</div>
+      <div class="hd-sub">SURPASS BAT B2806.5 · 1700 KV · 6S LI-ION · 70 mm DUCT</div>
+    </div>
+  </div>
+  <div class="pill">
+    <div class="dot" id="sdot"></div>
+    <span id="stxt">IDLE</span>
+  </div>
+</header>
+
+<!-- CONTROLS ROW -->
+<div class="controls">
+
+  <!-- Throttle -->
+  <div class="col-t">
+    <div class="t-lbl">Throttle</div>
+    <div class="t-num" id="tnum">0<sup>%</sup></div>
+    <div class="t-wrap">
+      <div class="t-track">
+        <div class="t-fill" id="tfill"></div>
+        <div class="t-warn-zone"></div>
+      </div>
+      <input type="range" class="t-input" id="tslider" min="0" max="100" value="0">
+      <div class="t-marks">
+        <span class="t-mk">100</span>
+        <span class="t-mk">75</span>
+        <span class="t-mk">50</span>
+        <span class="t-mk">25</span>
+        <span class="t-mk">0</span>
+      </div>
+    </div>
+    <div class="t-hint">⚠ 97%+ BURST<small>↑↓ or drag</small></div>
+  </div>
+
+  <!-- Metrics -->
+  <div class="col-m">
+    <div class="rpm-box">
+      <div class="rpm-val" id="rpm">0</div>
+      <div class="rpm-lbl">RPM</div>
+    </div>
+    <div class="mc" id="tc">
+      <div class="mc-val a" id="thrust">0.00 kg</div>
+      <div class="mc-lbl">Thrust / unit</div>
+      <div class="mc-sub" id="thrN">0.0 N</div>
+    </div>
+    <div class="mc">
+      <div class="mc-val" id="pwr">0 W</div>
+      <div class="mc-lbl">Power</div>
+      <div class="mc-sub" id="pwrkw">0.000 kW</div>
+    </div>
+    <div class="mc" id="cc">
+      <div class="mc-val" id="curr">0.0 A</div>
+      <div class="mc-lbl">Current</div>
+      <div class="mc-sub" id="currp">0% rated</div>
+    </div>
+    <div class="mc">
+      <div class="mc-val" id="eff">—</div>
+      <div class="mc-lbl">Efficiency</div>
+      <div class="mc-sub">% of ideal</div>
+    </div>
+    <div class="mc">
+      <div class="mc-val a" id="tipspd">0 m/s</div>
+      <div class="mc-lbl">Tip speed</div>
+      <div class="mc-sub" id="tipspdkm">0 km/h</div>
+    </div>
+    <div class="mc">
+      <div class="mc-val" id="dp">0 Pa</div>
+      <div class="mc-lbl">Pressure ΔP</div>
+      <div class="mc-sub">fan pressure rise</div>
+    </div>
+    <div class="mc">
+      <div class="mc-val" id="wpg">—</div>
+      <div class="mc-lbl">Spec. thrust</div>
+      <div class="mc-sub">g / W</div>
+    </div>
+  </div>
+
+</div><!-- /controls -->
+
+<!-- CANVAS SECTION -->
+<div class="canvas-section">
+  <div class="canvas-outer-flex">
+
+    <div class="canvas-wrap" id="cwrap">
+      <div class="scale-badge">
+        <b>1 : 1 SCALE</b>
+        <span>· rendered at physical size (96 dpi, 100% zoom) ·</span>
+        <span>hold a ruler to verify —</span>
+        <b id="scale_note">—</b>
+      </div>
+      <canvas id="edfCanvas"></canvas>
+      <div class="c-strip" id="cstrip">
+        <div class="c-node">
+          <div class="c-node-lbl">Inlet</div>
+          <div class="c-node-val" id="cv_in">0.0 m/s</div>
+          <div class="c-node-kmh" id="cv_in2">0 km/h</div>
+        </div>
+        <div class="c-node">
+          <div class="c-node-lbl">Fan disk</div>
+          <div class="c-node-val" id="cv_fan">0.0 m/s</div>
+          <div class="c-node-kmh" id="cv_fan2">0 km/h</div>
+        </div>
+        <div class="c-node">
+          <div class="c-node-lbl">OGV</div>
+          <div class="c-node-val">5 vanes</div>
+          <div class="c-node-kmh">de-swirl</div>
+        </div>
+        <div class="c-node">
+          <div class="c-node-lbl">Nozzle exit</div>
+          <div class="c-node-val" id="cv_ex">0.0 m/s</div>
+          <div class="c-node-kmh" id="cv_ex2">0 km/h</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SPEED PANEL -->
+    <div class="spd-panel">
+      <div class="spd-title">Flow Velocities</div>
+
+      <div class="spd-node" id="spdn_in">
+        <div class="spd-lbl">Inlet</div>
+        <div class="spd-row">
+          <span class="spd-big" id="spd_vin">—</span>
+          <span class="spd-unit">m/s</span>
+        </div>
+        <div class="spd-kmh" id="spd_vin2">—</div>
+        <div class="spd-bar-wrap"><div class="spd-bar" id="spd_bar_in" style="width:0%"></div></div>
+      </div>
+
+      <div class="spd-conn"><div class="spd-conn-line"></div><div class="spd-conn-arr">▼</div><div class="spd-conn-line"></div></div>
+
+      <div class="spd-node" id="spdn_fan">
+        <div class="spd-lbl">Fan Disk</div>
+        <div class="spd-row">
+          <span class="spd-big" id="spd_vfan">—</span>
+          <span class="spd-unit">m/s</span>
+        </div>
+        <div class="spd-kmh" id="spd_vfan2">—</div>
+        <div class="spd-bar-wrap"><div class="spd-bar" id="spd_bar_fan" style="width:0%"></div></div>
+      </div>
+
+      <div class="spd-conn"><div class="spd-conn-line"></div><div class="spd-conn-arr">▼</div><div class="spd-conn-line"></div></div>
+
+      <div class="spd-node" id="spdn_ex">
+        <div class="spd-lbl">Nozzle Exit</div>
+        <div class="spd-row">
+          <span class="spd-big" id="spd_vex">—</span>
+          <span class="spd-unit">m/s</span>
+        </div>
+        <div class="spd-kmh" id="spd_vex2">—</div>
+        <div class="spd-bar-wrap"><div class="spd-bar" id="spd_bar_ex" style="width:0%"></div></div>
+      </div>
+
+      <div class="spd-ratio">
+        <div class="spd-ratio-val" id="spd_ratio">—</div>
+        <div class="spd-ratio-lbl">exit ÷ inlet ratio</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- METRIC ROWS -->
+<div class="metric-rows">
+  <div class="mrow mrow-4">
+    <div class="mcard">
+      <div class="mv-big" id="r_vin">0.0 m/s</div>
+      <div class="mv-sub" id="r_vin2">0 km/h</div>
+      <div class="mv-lbl">Inlet air speed</div>
+    </div>
+    <div class="mcard">
+      <div class="mv-big" id="r_vfan">0.0 m/s</div>
+      <div class="mv-sub" id="r_vfan2">0 km/h</div>
+      <div class="mv-lbl">Fan disk speed</div>
+    </div>
+    <div class="mcard">
+      <div class="mv-big" id="r_vex">0.0 m/s</div>
+      <div class="mv-sub" id="r_vex2">0 km/h</div>
+      <div class="mv-lbl">Nozzle exit speed</div>
+    </div>
+    <div class="mcard">
+      <div class="mv-big" id="r_ratio">—</div>
+      <div class="mv-sub">exit ÷ inlet</div>
+      <div class="mv-lbl">Velocity ratio</div>
+    </div>
+  </div>
+  <div class="mrow mrow-4">
+    <div class="mcard">
+      <div class="mv-big" id="r_mflow">0 g/s</div>
+      <div class="mv-sub" id="r_mflow2">0 kg/s</div>
+      <div class="mv-lbl">Mass flow rate</div>
+    </div>
+    <div class="mcard">
+      <div class="mv-big" id="r_mach">0.000</div>
+      <div class="mv-sub">343 m/s = Mach 1</div>
+      <div class="mv-lbl">Exit Mach number</div>
+    </div>
+    <div class="mcard">
+      <div class="mv-big dual" id="r_dual">0.00 kg</div>
+      <div class="mv-sub" id="r_dual2">0.0 A combined</div>
+      <div class="mv-lbl">2× Engine total thrust</div>
+    </div>
+    <div class="mcard">
+      <div class="mv-big" id="r_wpg">—</div>
+      <div class="mv-sub">grams thrust per watt</div>
+      <div class="mv-lbl">Specific thrust</div>
+    </div>
+  </div>
+</div>
+
+<!-- G-FORCE ROW -->
+<div class="metric-rows" style="border-top:none">
+  <div class="mrow mrow-4" style="border-bottom:none">
+    <div class="mcard">
+      <div class="mv-big" id="r_gtip">—</div>
+      <div class="mv-sub" id="r_gtip2">—</div>
+      <div class="mv-lbl">Blade tip G-force</div>
+    </div>
+    <div class="mcard">
+      <div class="mv-big" id="r_ghub">—</div>
+      <div class="mv-sub" id="r_ghub2">—</div>
+      <div class="mv-lbl">Blade root G-force</div>
+    </div>
+    <div class="mcard">
+      <div class="mv-big" id="r_gbell">—</div>
+      <div class="mv-sub" id="r_gbell2">—</div>
+      <div class="mv-lbl">Motor bell G-force</div>
+    </div>
+    <div class="mcard">
+      <div class="mv-big" id="r_fblade">—</div>
+      <div class="mv-sub" id="r_fblade2">—</div>
+      <div class="mv-lbl">Centrifugal pull / blade</div>
+    </div>
+  </div>
+</div>
+
+<!-- SPECS -->
+<div class="specs">
+  <div class="sp">MOTOR <b>B2806.5 1700KV</b></div>
+  <div class="sp">BATTERY <b>6S · 22.2V nom.</b></div>
+  <div class="sp">DUCT ID <b>70.4 mm</b></div>
+  <div class="sp">INLET <b>∅85 mm</b></div>
+  <div class="sp">EXIT <b>∅57 mm</b></div>
+  <div class="sp">HUB OD <b>∅34 mm</b></div>
+  <div class="sp">BLADES <b>12</b></div>
+  <div class="sp">OGV <b>5 vanes</b></div>
+  <div class="sp">LENGTH <b>160 mm</b></div>
+  <div class="sp">A<sub>FSA</sub> <b>2984 mm²</b></div>
+  <div class="sp">MAX RPM <b>29 000</b></div>
+  <div class="sp">MAX THRUST/UNIT <b>1.9 kg</b></div>
+  <div class="sp">UNIT WT <b>~350 g</b></div>
+  <div class="sp">TIP SPEED @100% <b>106 m/s</b></div>
+</div>
+
+<div class="kbhint">↑↓ throttle · shift ±10% · 0–9 presets</div>
+
+<script>
+// ─── 1:1 SCALE SETUP ─────────────────────────────────────────────────────────
+// CSS spec: 1 CSS inch = 96 CSS pixels  →  1 mm = 96/25.4 CSS px
+const MX = 96 / 25.4;   // CSS pixels per mm  (≈ 3.7795)
+function px(mm){ return mm * MX; }
+
+// EDF physical dimensions (all in mm)
+const D = {
+  lBell:25, lFan:25, lOGV:30, lNozzle:80,   // section lengths
+  total:160,
+  rIO:45.5,   // inlet outer radius  (∅91mm OD at inlet lip)
+  rDO:38.2,   // main duct outer radius  (∅76.4mm)
+  rHB:17.0,   // hub radius  (∅34mm hub)
+  rXO:31.5,   // exit outer radius  (∅63mm nozzle exit OD)
+  wall:3,     // duct wall thickness
+};
+
+// Canvas margins in mm
+const ML=24, MR=26, MT=14, MB=30;   // left, right, top, bottom (MB=30 clears dim annotations)
+
+// Canvas CSS size
+const CSS_W = Math.round(px(ML + D.total + MR));          // px(210) ≈ 794
+const CSS_H = Math.round(px(MT + D.rIO*2  + MB));         // px(135) ≈ 510
+
+// Key x positions in CSS px (from canvas left)
+const X0 = px(ML);                         // inlet start
+const X1 = px(ML + D.lBell);               // fan start
+const X2 = px(ML + D.lBell + D.lFan);      // fan end / OGV start
+const X3 = px(ML + D.lBell + D.lFan + D.lOGV);  // nozzle start
+const X4 = px(ML + D.total);               // nozzle exit
+
+// Center Y — explicit so top margin = MT and bottom margin = MB exactly
+const CY = Math.round(px(MT + D.rIO));
+
+// Radii in CSS px
+const RIO = px(D.rIO);   // inlet outer
+const RDO = px(D.rDO);   // duct outer (main)
+const RHB = px(D.rHB);   // hub
+const RXO = px(D.rXO);   // exit outer
+
+// Set up canvas at 1:1 CSS-pixel scale, sharp on HiDPI
+const cv  = document.getElementById('edfCanvas');
+const ctx = cv.getContext('2d');
+const DPR = window.devicePixelRatio || 1;
+
+cv.style.width  = CSS_W + 'px';
+cv.style.height = CSS_H + 'px';
+cv.width  = CSS_W * DPR;
+cv.height = CSS_H * DPR;
+ctx.scale(DPR, DPR);     // all ctx drawing now in CSS pixels
+
+// Match the canvas-strip width to canvas
+document.getElementById('cstrip').style.width = CSS_W + 'px';
+
+// Update scale note
+const ruler_css = Math.round(px(10));
+document.getElementById('scale_note').textContent =
+  `10 mm = ${ruler_css} px on your screen`;
+
+// ─── PHYSICS ────────────────────────────────────────────────────────────────
+const MAX_RPM=29000, MAX_P=1100, MAX_I=45, VBAT=22.2, RHO=1.225;
+const R_TIP=.0352,R_HUB=.017,R_IN=.0425,R_EX=.0285;
+const A_FSA=Math.PI*(R_TIP**2-R_HUB**2);
+const A_IN =Math.PI*R_IN**2;
+const A_EX =Math.PI*R_EX**2;
+// structural / G-force constants
+const R_BELL=0.01645;          // motor bell OD 32.9mm → radius 16.45mm
+const M_BLADE=3.0e-4;          // ~0.30g per ASA blade (10mm hub height, ρ=1.07 g/cm³)
+const R_BL_CG=0.026;           // blade CG at mid-span ≈ (17+35)/2 mm
+const A_ROOT=2.7e-5;           // blade root cross-section: 15mm chord × 1.8mm thick = 27mm²
+const SIG_PETG=45e6;           // ASA tensile strength ~45 MPa (conservative)
+
+function calc(pct){
+  const t=pct/100; if(t<=0) return null;
+  const rpm=MAX_RPM*t;
+  const thrust=18.6*t*t;
+  const power=MAX_P*t**3;
+  const curr=power/VBAT;
+  const Vex=Math.sqrt(thrust/(RHO*A_EX));
+  const mf=RHO*A_EX*Vex;
+  const Vfan=mf/(RHO*A_FSA);
+  const Vin=mf/(RHO*A_IN);
+  const dp=thrust/A_FSA;
+  const mach=Vex/343;
+  const Pi=thrust*Math.sqrt(thrust/(2*RHO*A_FSA));
+  const eff=power>0?Math.min(99,Pi/power*100):0;
+  const tip=2*Math.PI*R_TIP*(rpm/60);
+  const wpg=power>0?(thrust/9.81*1000)/power:0;
+  // ── G-FORCE ──
+  const omega=2*Math.PI*(rpm/60);
+  const g_tip  = omega**2*R_TIP /9.81;   // centripetal G at blade tip
+  const g_hub  = omega**2*R_HUB /9.81;   // centripetal G at blade root/hub
+  const g_bell = omega**2*R_BELL/9.81;   // centripetal G at motor bell OD
+  const f_blade= M_BLADE*omega**2*R_BL_CG;  // centrifugal pull on one blade (N)
+  const sig_root= f_blade/A_ROOT;            // blade root tensile stress (Pa)
+  const fos    = SIG_PETG/sig_root;          // factor of safety (PETG vs centrifugal)
+  return{rpm,thrust,thrust_kg:thrust/9.81,power,curr,Vex,Vin,Vfan,
+         mflow:mf*1000,dp,mach,eff,tip,wpg,
+         g_tip,g_hub,g_bell,f_blade,sig_root,fos};
+}
+
+// ─── UI ──────────────────────────────────────────────────────────────────────
+let T=0;
+const $=(id)=>document.getElementById(id);
+function s(id,v){const e=$(id);if(e)e.textContent=v}
+
+function ui(pct){
+  T=pct;
+  const d=calc(pct);
+  $('tfill').style.height=pct+'%';
+  $('tnum').innerHTML=pct+'<sup>%</sup>';
+
+  const dot=$('sdot'),stxt=$('stxt');
+  if(pct===0){dot.className='dot';stxt.textContent='IDLE'}
+  else if(pct>=97){dot.className='dot red';stxt.textContent='BURST ⚠'}
+  else if(pct>=80){dot.className='dot hi';stxt.textContent='HIGH POWER'}
+  else{dot.className='dot run';stxt.textContent='RUNNING'}
+
+  if(!d){
+    ['rpm','thrust','thrN','pwr','pwrkw','curr','currp','eff','tipspd','tipspdkm','dp','wpg',
+     'cv_in','cv_in2','cv_fan','cv_fan2','cv_ex','cv_ex2',
+     'r_vin','r_vin2','r_vfan','r_vfan2','r_vex','r_vex2',
+     'r_ratio','r_mflow','r_mflow2','r_mach','r_dual','r_dual2','r_wpg',
+     'spd_vin','spd_vin2','spd_vfan','spd_vfan2','spd_vex','spd_vex2','spd_ratio',
+     'r_gtip','r_gtip2','r_ghub','r_ghub2','r_gbell','r_gbell2','r_fblade','r_fblade2']
+      .forEach(id=>s(id,'—'));
+    ['spd_bar_in','spd_bar_fan','spd_bar_ex'].forEach(id=>{const e=$(id);if(e)e.style.width='0%'});
+    ['spdn_in','spdn_fan','spdn_ex'].forEach(id=>{const e=$(id);if(e)e.className='spd-node'});
+    s('rpm','0');return;
+  }
+
+  s('rpm',Math.round(d.rpm).toLocaleString());
+  s('thrust',d.thrust_kg.toFixed(2)+' kg'); s('thrN',d.thrust.toFixed(1)+' N');
+  s('pwr',Math.round(d.power)+' W');        s('pwrkw',(d.power/1e3).toFixed(3)+' kW');
+  s('curr',d.curr.toFixed(1)+' A');
+  const cp=d.curr/MAX_I*100;
+  s('currp',Math.round(cp)+'% rated');
+  const cc=$('cc'),cv_=$('curr');
+  if(cp>105){cc.className='mc dngr';cv_.className='mc-val r'}
+  else if(cp>88){cc.className='mc warn';cv_.className='mc-val w'}
+  else{cc.className='mc';cv_.className='mc-val'}
+  s('eff',Math.round(d.eff)+'%');
+  s('tipspd',d.tip.toFixed(1)+' m/s'); s('tipspdkm',Math.round(d.tip*3.6)+' km/h');
+  s('dp',Math.round(d.dp)+' Pa');
+  s('wpg',d.wpg.toFixed(2));
+  // G-force
+  const fmt_g=g=>(g>=1000?(g/1000).toFixed(1)+'k':Math.round(g).toLocaleString())+' G';
+  s('r_gtip', fmt_g(d.g_tip));   s('r_gtip2', (d.g_tip*9.81/1000).toFixed(0)+' km/s²');
+  s('r_ghub', fmt_g(d.g_hub));   s('r_ghub2', 'at r=17 mm hub face');
+  s('r_gbell',fmt_g(d.g_bell));  s('r_gbell2','at bell OD ∅32.9mm');
+  s('r_fblade',d.f_blade.toFixed(1)+' N');
+  const fos_str=d.fos>99?'>99':d.fos.toFixed(1);
+  s('r_fblade2','FoS '+fos_str+' · '+Math.round(d.sig_root/1e6)+' MPa root stress');
+
+  // canvas strip
+  s('cv_in', d.Vin.toFixed(1)+' m/s');  s('cv_in2',Math.round(d.Vin*3.6)+' km/h');
+  s('cv_fan',d.Vfan.toFixed(1)+' m/s'); s('cv_fan2',Math.round(d.Vfan*3.6)+' km/h');
+  s('cv_ex', d.Vex.toFixed(1)+' m/s');  s('cv_ex2',Math.round(d.Vex*3.6)+' km/h');
+
+  // speed panel
+  const SPD_MAX=85; // m/s scale max
+  s('spd_vin', d.Vin.toFixed(1));   s('spd_vin2', Math.round(d.Vin*3.6)+' km/h');
+  s('spd_vfan',d.Vfan.toFixed(1));  s('spd_vfan2',Math.round(d.Vfan*3.6)+' km/h');
+  s('spd_vex', d.Vex.toFixed(1));   s('spd_vex2', Math.round(d.Vex*3.6)+' km/h');
+  s('spd_ratio',(d.Vex/d.Vin).toFixed(2)+'×');
+  const bar=(v)=>Math.min(100,v/SPD_MAX*100).toFixed(1)+'%';
+  $('spd_bar_in').style.width=bar(d.Vin);
+  $('spd_bar_fan').style.width=bar(d.Vfan);
+  $('spd_bar_ex').style.width=bar(d.Vex);
+  $('spdn_in').className='spd-node lit';
+  $('spdn_fan').className='spd-node lit';
+  $('spdn_ex').className='spd-node lit';
+
+  // metric rows
+  s('r_vin', d.Vin.toFixed(1)+' m/s');  s('r_vin2',Math.round(d.Vin*3.6)+' km/h');
+  s('r_vfan',d.Vfan.toFixed(1)+' m/s'); s('r_vfan2',Math.round(d.Vfan*3.6)+' km/h');
+  s('r_vex', d.Vex.toFixed(1)+' m/s');  s('r_vex2',Math.round(d.Vex*3.6)+' km/h');
+  s('r_ratio',(d.Vex/d.Vin).toFixed(2)+'×');
+  s('r_mflow',Math.round(d.mflow)+' g/s'); s('r_mflow2',(d.mflow/1e3).toFixed(3)+' kg/s');
+  s('r_mach',d.mach.toFixed(3));
+  s('r_dual',(d.thrust_kg*2).toFixed(2)+' kg'); s('r_dual2',(d.curr*2).toFixed(1)+' A combined');
+  s('r_wpg',d.wpg.toFixed(2));
+}
+
+// ─── THROTTLE ────────────────────────────────────────────────────────────────
+const slider=$('tslider');
+slider.addEventListener('input',()=>ui(+slider.value));
+document.addEventListener('keydown',e=>{
+  if(['INPUT','TEXTAREA'].includes(e.target.tagName)) return;
+  const step=e.shiftKey?10:1;
+  if(e.key==='ArrowUp'){slider.value=Math.min(100,+slider.value+step);ui(+slider.value);e.preventDefault()}
+  if(e.key==='ArrowDown'){slider.value=Math.max(0,+slider.value-step);ui(+slider.value);e.preventDefault()}
+  if(e.key>='0'&&e.key<='9'){slider.value=+e.key*10;ui(+slider.value)}
+});
+
+// ─── PARTICLES ───────────────────────────────────────────────────────────────
+const NP=45;
+let pts=[];
+function mkPt(xf){
+  return{xf:xf??Math.random(),
+         yo:Math.random(),       // 0-1 within available radial channel
+         side:Math.random()>.5?1:-1,
+         sz:.9+Math.random()*1.5,
+         op:.3+Math.random()*.7};
+}
+for(let i=0;i<NP;i++) pts.push(mkPt(Math.random()));
+
+let impAng=0;
+
+// ─── CANVAS DRAW ─────────────────────────────────────────────────────────────
+// outer radius in CSS px at a given canvas x position
+function outerR(cx){
+  if(cx<=X1){const f=(cx-X0)/(X1-X0);return RIO+(RDO-RIO)*f}
+  if(cx<=X3) return RDO;
+  const f=(cx-X3)/(X4-X3);return RDO+(RXO-RDO)*f;
+}
+
+function drawFrame(){
+  const t=T/100;
+  ctx.clearRect(0,0,CSS_W,CSS_H);
+
+  // bg
+  ctx.fillStyle='#040710'; ctx.fillRect(0,0,CSS_W,CSS_H);
+
+  // grid (1mm spacing shown at 5mm intervals)
+  const g5=px(5);
+  ctx.strokeStyle='rgba(0,212,255,.03)'; ctx.lineWidth=.5;
+  for(let x=0;x<CSS_W;x+=g5){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,CSS_H);ctx.stroke()}
+  for(let y=0;y<CSS_H;y+=g5){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(CSS_W,y);ctx.stroke()}
+  // 10mm grid brighter
+  const g10=px(10);
+  ctx.strokeStyle='rgba(0,212,255,.055)'; ctx.lineWidth=.6;
+  for(let x=0;x<CSS_W;x+=g10){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,CSS_H);ctx.stroke()}
+  for(let y=0;y<CSS_H;y+=g10){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(CSS_W,y);ctx.stroke()}
+
+  // ── GLOW ──
+  if(t>0){
+    const eg=ctx.createLinearGradient(X3,0,X4+px(18),0);
+    eg.addColorStop(0,'rgba(0,212,255,0)');
+    eg.addColorStop(.7,`rgba(0,212,255,${t*.06})`);
+    eg.addColorStop(1,`rgba(80,200,255,${t*.025})`);
+    ctx.fillStyle=eg; ctx.fillRect(X3,CY-RDO,X4+px(18)-X3,RDO*2);
+    const fg=ctx.createRadialGradient((X1+X2)/2,CY,0,(X1+X2)/2,CY,RDO);
+    fg.addColorStop(0,`rgba(0,212,255,${t*.1})`);
+    fg.addColorStop(1,'rgba(0,212,255,0)');
+    ctx.fillStyle=fg; ctx.fillRect(X1,CY-RDO,X2-X1,RDO*2);
+  }
+
+  // ── SECTION DIVIDERS ──
+  ctx.setLineDash([px(1.5),px(3)]); ctx.strokeStyle='rgba(0,212,255,.1)'; ctx.lineWidth=.7;
+  [X1,X2,X3].forEach(x=>{ctx.beginPath();ctx.moveTo(x,px(2));ctx.lineTo(x,CSS_H-px(2));ctx.stroke()});
+  ctx.setLineDash([]);
+
+  // ── DUCT WALLS ──
+  function ductPath(sign){
+    ctx.beginPath();
+    ctx.moveTo(X0,CY+sign*RIO);
+    // bell mouth — smooth cubic bezier
+    ctx.bezierCurveTo(
+      X0+(X1-X0)*.38, CY+sign*RIO,
+      X0+(X1-X0)*.76, CY+sign*RDO,
+      X1, CY+sign*RDO
+    );
+    ctx.lineTo(X3, CY+sign*RDO);
+    ctx.lineTo(X4, CY+sign*RXO);
+  }
+
+  // duct wall fill (dark interior)
+  ctx.save();
+  ctx.beginPath();
+  ductPath(1); ctx.lineTo(X4,CSS_H); ctx.lineTo(X0,CSS_H); ctx.closePath();
+  ctx.fillStyle='rgba(0,5,15,.6)'; ctx.fill();
+  ctx.beginPath();
+  ductPath(-1); ctx.lineTo(X4,0); ctx.lineTo(X0,0); ctx.closePath();
+  ctx.fillStyle='rgba(0,5,15,.6)'; ctx.fill();
+  ctx.restore();
+
+  // duct wall outline
+  ctx.strokeStyle='rgba(0,212,255,.72)'; ctx.lineWidth=px(D.wall)*.28;
+  ductPath(1); ctx.stroke();
+  ductPath(-1); ctx.stroke();
+
+  // inlet edge
+  ctx.strokeStyle='rgba(0,212,255,.95)'; ctx.lineWidth=px(D.wall)*.35;
+  ctx.beginPath(); ctx.moveTo(X0,CY-RIO); ctx.lineTo(X0,CY+RIO); ctx.stroke();
+  // inlet lip radius hint
+  ctx.strokeStyle='rgba(0,212,255,.3)'; ctx.lineWidth=.8;
+  ctx.beginPath(); ctx.arc(X0,CY-RIO+px(3),px(3),Math.PI,Math.PI*.5,true); ctx.stroke();
+  ctx.beginPath(); ctx.arc(X0,CY+RIO-px(3),px(3),-Math.PI,-Math.PI*.5,false); ctx.stroke();
+
+  // exit edge
+  ctx.strokeStyle='rgba(0,212,255,.95)'; ctx.lineWidth=px(D.wall)*.35;
+  ctx.beginPath(); ctx.moveTo(X4,CY-RXO); ctx.lineTo(X4,CY+RXO); ctx.stroke();
+
+  // ── HUB ──
+  ctx.fillStyle='rgba(2,8,20,.85)';
+  ctx.fillRect(X1,CY-RHB,X3-X1,RHB*2);
+  ctx.strokeStyle='rgba(0,212,255,.42)'; ctx.lineWidth=px(.8);
+  ctx.beginPath(); ctx.moveTo(X1,CY-RHB); ctx.lineTo(X3,CY-RHB); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(X1,CY+RHB); ctx.lineTo(X3,CY+RHB); ctx.stroke();
+  ctx.strokeStyle='rgba(0,212,255,.5)'; ctx.lineWidth=px(1);
+  ctx.beginPath(); ctx.moveTo(X1,CY-RHB); ctx.lineTo(X1,CY+RHB); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(X3,CY-RHB); ctx.lineTo(X3,CY+RHB); ctx.stroke();
+
+  // ── OGV VANES (side view — vertical lines at each vane station) ──
+  const nV=5;
+  for(let i=0;i<nV;i++){
+    const vx=X2+(X3-X2)*((i+1)/(nV+1));
+    ctx.strokeStyle=`rgba(0,212,255,${.2+t*.15})`; ctx.lineWidth=px(.8);
+    ctx.beginPath(); ctx.moveTo(vx,CY-RDO*.9); ctx.lineTo(vx,CY-RHB); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(vx,CY+RHB);    ctx.lineTo(vx,CY+RDO*.9); ctx.stroke();
+    // vane angle indicator (tiny tick)
+    ctx.strokeStyle=`rgba(0,212,255,.1)`; ctx.lineWidth=px(.5);
+    ctx.beginPath(); ctx.moveTo(vx-px(1),CY-RDO*.7); ctx.lineTo(vx+px(1.5),CY-RHB*1.1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(vx-px(1),CY+RDO*.7); ctx.lineTo(vx+px(1.5),CY+RHB*1.1); ctx.stroke();
+  }
+
+  // ── IMPELLER (side view — 12 blades projected as rotating arcs) ──
+  {
+    const fcx=(X1+X2)/2;
+    const nb=12;
+    for(let i=0;i<nb;i++){
+      const a=impAng+(i/nb)*Math.PI*2;
+      const cosA=Math.cos(a), sinA=Math.sin(a);
+      // tip projection
+      const tyR=CY+sinA*RDO*.9;
+      const tx=fcx+cosA*px(4);   // slight x sway for 3-D feel
+      // root
+      const ryR=CY+sinA*RHB*1.06;
+      const rx=fcx+cosA*px(1.5);
+      // blade chord sway (camber illusion)
+      const cmx=fcx+Math.cos(a-.25)*px(3);
+      const cmyR=CY+Math.sin(a-.25)*(RHB+(RDO-RHB)*.5);
+      // visibility: brightest when edge-on (|sinA| near 1)
+      const vis=Math.abs(sinA);
+      ctx.strokeStyle=`rgba(0,212,255,${(.08+vis*.4)*(t*.8+.2)})`;
+      ctx.lineWidth=px(.5)+vis*px(.7);
+      ctx.beginPath(); ctx.moveTo(rx,ryR);
+      ctx.quadraticCurveTo(cmx,cmyR,tx,tyR);
+      ctx.stroke();
+    }
+    // hub disc face
+    ctx.beginPath(); ctx.arc(fcx,CY,RHB*.9,0,Math.PI*2);
+    ctx.fillStyle='rgba(3,9,22,.92)'; ctx.fill();
+    ctx.strokeStyle=`rgba(0,212,255,${.38+t*.45})`; ctx.lineWidth=px(1); ctx.stroke();
+    // M5 shaft bore
+    ctx.beginPath(); ctx.arc(fcx,CY,px(2.5),0,Math.PI*2);
+    ctx.fillStyle=`rgba(0,212,255,${.2+t*.6})`; ctx.fill();
+  }
+
+  // ── DIMENSION ANNOTATIONS ──
+  // engineering dimension line style
+  ctx.font=`${px(3.2)}px "JetBrains Mono"`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+
+  function dimV(x,y1,y2,label,side){
+    // vertical dimension line
+    const off=side==='L'?-px(6):px(6);
+    ctx.strokeStyle='rgba(0,180,255,.32)'; ctx.lineWidth=.7;
+    ctx.beginPath();
+    ctx.moveTo(x+off,y1); ctx.lineTo(x+off,y2);
+    ctx.moveTo(x+off-px(1.5),y1); ctx.lineTo(x+off+px(1.5),y1);
+    ctx.moveTo(x+off-px(1.5),y2); ctx.lineTo(x+off+px(1.5),y2);
+    ctx.stroke();
+    ctx.fillStyle='rgba(0,190,255,.42)';
+    ctx.fillText(label,x+off+(side==='L'?-px(7):px(7)),(y1+y2)/2);
+  }
+
+  function dimH(x1,x2,y,label){
+    // horizontal dimension line
+    ctx.strokeStyle='rgba(0,180,255,.28)'; ctx.lineWidth=.7;
+    ctx.beginPath();
+    ctx.moveTo(x1,y+px(5)); ctx.lineTo(x2,y+px(5));
+    ctx.moveTo(x1,y+px(3)); ctx.lineTo(x1,y+px(7));
+    ctx.moveTo(x2,y+px(3)); ctx.lineTo(x2,y+px(7));
+    ctx.stroke();
+    ctx.fillStyle='rgba(0,190,255,.38)';
+    ctx.fillText(label,(x1+x2)/2,y+px(10));
+  }
+
+  // ∅ labels (left and right of duct)
+  dimV(X0, CY-RIO, CY+RIO, '∅91', 'L');        // inlet outer
+  dimV(X1, CY-RDO, CY+RDO, '∅76', 'L');        // main duct outer
+  dimV(X4, CY-RXO, CY+RXO, '∅63', 'R');        // exit outer
+  // inner diameters (lighter)
+  ctx.font=`${px(2.8)}px "JetBrains Mono"`;
+  ctx.fillStyle='rgba(0,212,255,.3)';
+  ctx.fillText('∅85 ID', X0-px(10), CY-RIO-px(4));
+  ctx.fillText('∅70 ID', X1+px(8),  CY-RDO-px(4));
+  ctx.fillText('∅57 ID', X4+px(10), CY-RXO-px(4));
+
+  // horizontal section length labels
+  ctx.font=`${px(2.8)}px "JetBrains Mono"`;
+  const dimY=CY+RDO+px(9);
+  dimH(X0,X1,dimY,'25mm');
+  dimH(X1,X2,dimY,'25mm');
+  dimH(X2,X3,dimY,'30mm');
+  dimH(X3,X4,dimY,'80mm');
+  // total length
+  ctx.strokeStyle='rgba(0,180,255,.22)'; ctx.lineWidth=.7;
+  ctx.beginPath();
+  ctx.moveTo(X0,CY+RDO+px(18)); ctx.lineTo(X4,CY+RDO+px(18));
+  ctx.moveTo(X0,CY+RDO+px(16)); ctx.lineTo(X0,CY+RDO+px(20));
+  ctx.moveTo(X4,CY+RDO+px(16)); ctx.lineTo(X4,CY+RDO+px(20));
+  ctx.stroke();
+  ctx.fillStyle='rgba(0,190,255,.38)';
+  ctx.font=`bold ${px(3.2)}px "JetBrains Mono"`;
+  ctx.fillText('160 mm total',(X0+X4)/2,CY+RDO+px(24));
+
+  // ── SCALE RULER ──
+  const ry=px(4);
+  const rx0=X4+px(4);
+  const rx1=rx0+px(10); // 10mm physical ruler
+  ctx.strokeStyle='rgba(0,212,255,.55)'; ctx.lineWidth=px(.7);
+  ctx.beginPath(); ctx.moveTo(rx0,ry); ctx.lineTo(rx1,ry);
+  ctx.moveTo(rx0,ry-px(1.5)); ctx.lineTo(rx0,ry+px(1.5));
+  ctx.moveTo(rx1,ry-px(1.5)); ctx.lineTo(rx1,ry+px(1.5));
+  // tick every 1mm
+  for(let i=1;i<10;i++){
+    const tx=rx0+px(i);
+    const th=i%5===0?px(1.5):px(.8);
+    ctx.beginPath(); ctx.moveTo(tx,ry-th); ctx.lineTo(tx,ry+th); ctx.stroke();
+  }
+  ctx.stroke();
+  ctx.fillStyle='rgba(0,212,255,.6)';
+  ctx.font=`${px(3)}px "JetBrains Mono"`;
+  ctx.textAlign='center';
+  ctx.fillText('10 mm',(rx0+rx1)/2,ry-px(3.5));
+  ctx.font=`${px(2.4)}px "JetBrains Mono"`;
+  ctx.fillStyle='rgba(0,212,255,.35)';
+  ctx.fillText('SCALE 1:1',(rx0+rx1)/2,ry+px(4));
+
+  // ── PARTICLES ──
+  pts.forEach(p=>{
+    const cx=X0+p.xf*(X4-X0);
+    let innerR,outerRp;
+    if(cx<=X1){
+      const f=(cx-X0)/(X1-X0);
+      outerRp=RIO+(RDO-RIO)*f; innerR=0;
+    } else if(cx<=X3){
+      outerRp=RDO; innerR=RHB;
+    } else {
+      const f=(cx-X3)/(X4-X3);
+      outerRp=RDO+(RXO-RDO)*f; innerR=0;
+    }
+    const avail=outerRp-innerR;
+    const yr=innerR+avail*(.05+p.yo*.9);
+    const yc=CY+p.side*yr;
+    const sp=p.xf;
+    const r=Math.round(20+sp*210), g=Math.round(145+sp*110), b=255;
+    const al=p.op*(T/100)*(.35+sp*.65);
+    if(al<.02) return;
+    const gr=ctx.createRadialGradient(cx,yc,0,cx,yc,p.sz*px(1.5));
+    gr.addColorStop(0,`rgba(${r},${g},${b},${al})`);
+    gr.addColorStop(1,`rgba(${r},${g},${b},0)`);
+    ctx.beginPath(); ctx.arc(cx,yc,p.sz*px(1.5),0,Math.PI*2);
+    ctx.fillStyle=gr; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx,yc,p.sz*.7,0,Math.PI*2);
+    ctx.fillStyle=`rgba(${r},${g},${b},${al})`; ctx.fill();
+  });
+
+  // ── EXHAUST PLUME ──
+  if(t>0){
+    const pLen=px(20)*t;
+    const spread=RXO*(1.05+t*.55);
+    const pg=ctx.createLinearGradient(X4,0,X4+pLen,0);
+    pg.addColorStop(0,`rgba(0,212,255,${t*.22})`);
+    pg.addColorStop(1,'rgba(0,212,255,0)');
+    ctx.beginPath();
+    ctx.moveTo(X4,CY-RXO);
+    ctx.quadraticCurveTo(X4+pLen*.45,CY-spread,X4+pLen,CY);
+    ctx.quadraticCurveTo(X4+pLen*.45,CY+spread,X4,CY+RXO);
+    ctx.closePath(); ctx.fillStyle=pg; ctx.fill();
+  }
+
+  // ── INLET SUCTION ARROWS ──
+  if(T>3){
+    ctx.strokeStyle=`rgba(0,190,255,${t*.3})`; ctx.lineWidth=px(.6);
+    ctx.setLineDash([px(1.5),px(2.5)]);
+    for(let i=-1;i<=1;i+=2){
+      const ys=CY+i*RIO*.48, ye=CY+i*RIO*.12;
+      ctx.beginPath(); ctx.moveTo(X0-px(10),ys); ctx.lineTo(X0+px(1),ye); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(X0+px(1),ye);
+      ctx.lineTo(X0-px(3.5),ye+i*px(2));
+      ctx.lineTo(X0-px(3.5),ye-i*px(2));
+      ctx.closePath(); ctx.fill();
+      ctx.setLineDash([px(1.5),px(2.5)]);
+    }
+    ctx.setLineDash([]);
+  }
+
+  // ── ANIMATE ──
+  if(T>0){
+    pts.forEach(p=>{
+      const cx=X0+p.xf*(X4-X0);
+      let sf;
+      if(cx<=X1) sf=.45;
+      else if(cx<=X3) sf=.85;
+      else { const f=(cx-X3)/(X4-X3); sf=.85+.15*f; }
+      // traverse full duct in ~1.5s at 100%: step = 1/(1.5*60)
+      p.xf+=sf*(T/100)*.011;
+      if(p.xf>1){
+        p.xf=Math.random()*.1;
+        p.yo=Math.random();
+        p.side=Math.random()>.5?1:-1;
+        p.sz=.9+Math.random()*1.5;
+        p.op=.3+Math.random()*.7;
+      }
+    });
+    impAng+=(T/100)*.2;
+  }
+
+  requestAnimationFrame(drawFrame);
+}
+
+drawFrame();
+ui(0);
+</script>
+</body>
+</html>
